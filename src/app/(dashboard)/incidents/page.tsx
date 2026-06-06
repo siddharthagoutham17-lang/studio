@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useCollection, useFirestore } from "@/firebase";
 import { collection, addDoc, query, orderBy, updateDoc, doc } from "firebase/firestore";
 import { errorEmitter } from "@/firebase/error-emitter";
@@ -65,6 +65,7 @@ export default function IncidentsPage() {
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [isStatusOpen, setIsStatusOpen] = useState(false);
   const [selectedIncident, setSelectedIncident] = useState<any>(null);
+  const [pendingStatus, setPendingStatus] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Firestore Data
@@ -79,7 +80,7 @@ export default function IncidentsPage() {
     if (!incidents) return [];
     return incidents.filter(inc => {
       const title = inc.title || "";
-      const matchesSearch = title.toLowerCase().includes(search.toLowerCase()) || inc.id.includes(search);
+      const matchesSearch = title.toLowerCase().includes(search.toLowerCase()) || (inc.id && inc.id.includes(search));
       const matchesFilter = filter === "all" || inc.status?.toLowerCase() === filter.toLowerCase();
       return matchesSearch && matchesFilter;
     });
@@ -126,7 +127,7 @@ export default function IncidentsPage() {
 
     try {
       for (const incident of sampleIncidents) {
-        await addDoc(collection(db, "incidents"), incident);
+        addDoc(collection(db, "incidents"), incident);
       }
     } catch (e) {
       console.error("Failed to seed data", e);
@@ -167,21 +168,23 @@ export default function IncidentsPage() {
       });
   };
 
-  const handleUpdateStatus = async (status: string) => {
-    if (!db || !selectedIncident) return;
+  const handleUpdateStatusSubmit = async () => {
+    if (!db || !selectedIncident || !pendingStatus) return;
     setIsSubmitting(true);
 
     const docRef = doc(db, "incidents", selectedIncident.id);
-    updateDoc(docRef, { status })
+    updateDoc(docRef, { status: pendingStatus })
       .then(() => {
         setIsStatusOpen(false);
         setIsDetailsOpen(false);
+        setSelectedIncident(null);
+        setPendingStatus("");
       })
       .catch(async () => {
         const permissionError = new FirestorePermissionError({
           path: `incidents/${selectedIncident.id}`,
           operation: "update",
-          requestResourceData: { status },
+          requestResourceData: { status: pendingStatus },
         });
         errorEmitter.emit("permission-error", permissionError);
       })
@@ -197,6 +200,7 @@ export default function IncidentsPage() {
 
   const openStatusUpdate = (incident: any) => {
     setSelectedIncident(incident);
+    setPendingStatus(incident.status);
     setIsStatusOpen(true);
   };
 
@@ -409,14 +413,14 @@ export default function IncidentsPage() {
                   <div className="space-y-2">
                     <Label className="text-muted-foreground">Log Reference</Label>
                     <div className="p-3 bg-secondary/30 rounded-lg border border-white/5 text-xs font-mono">
-                      REF-{selectedIncident.id.split('-').pop()}
+                      REF-{selectedIncident.id ? selectedIncident.id.split('-').pop() : 'N/A'}
                     </div>
                   </div>
                 </div>
               </div>
               <DialogFooter className="gap-2">
                 <Button variant="outline" onClick={() => setIsDetailsOpen(false)}>Close</Button>
-                <Button className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => setIsStatusOpen(true)}>Update Status</Button>
+                <Button className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => openStatusUpdate(selectedIncident)}>Update Status</Button>
               </DialogFooter>
             </>
           )}
@@ -435,8 +439,8 @@ export default function IncidentsPage() {
           <div className="py-6 space-y-4">
             <Label>New Status</Label>
             <Select 
-              defaultValue={selectedIncident?.status} 
-              onValueChange={handleUpdateStatus}
+              value={pendingStatus} 
+              onValueChange={setPendingStatus}
               disabled={isSubmitting}
             >
               <SelectTrigger>
@@ -450,8 +454,16 @@ export default function IncidentsPage() {
               </SelectContent>
             </Select>
           </div>
-          <DialogFooter>
+          <DialogFooter className="gap-2">
             <Button variant="ghost" onClick={() => setIsStatusOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button 
+              className="bg-accent text-accent-foreground hover:bg-accent/90" 
+              onClick={handleUpdateStatusSubmit}
+              disabled={isSubmitting || !pendingStatus}
+            >
+              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+              Update Status
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
