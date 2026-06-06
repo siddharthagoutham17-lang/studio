@@ -3,7 +3,7 @@
 
 import { useState, useMemo } from "react";
 import { useCollection, useFirestore } from "@/firebase";
-import { collection, addDoc, query, orderBy } from "firebase/firestore";
+import { collection, addDoc, query, orderBy, updateDoc, doc } from "firebase/firestore";
 import { errorEmitter } from "@/firebase/error-emitter";
 import { FirestorePermissionError } from "@/firebase/errors";
 import { 
@@ -26,7 +26,8 @@ import {
   MoreVertical,
   Activity,
   ShieldCheck,
-  Loader2
+  Loader2,
+  User
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { 
@@ -59,7 +60,10 @@ export default function IncidentsPage() {
   const db = useFirestore();
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [isStatusOpen, setIsStatusOpen] = useState(false);
+  const [selectedIncident, setSelectedIncident] = useState<any>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Firestore Data
@@ -92,13 +96,14 @@ export default function IncidentsPage() {
       severity: formData.get("severity") as string,
       status: "Open",
       date: new Date().toISOString().split('T')[0],
+      assignedTo: "Unassigned"
     };
 
     addDoc(collection(db, "incidents"), newIncident)
       .then(() => {
-        setIsDialogOpen(false);
+        setIsCreateOpen(false);
       })
-      .catch(async (error) => {
+      .catch(async () => {
         const permissionError = new FirestorePermissionError({
           path: "incidents",
           operation: "create",
@@ -111,6 +116,39 @@ export default function IncidentsPage() {
       });
   };
 
+  const handleUpdateStatus = async (status: string) => {
+    if (!db || !selectedIncident) return;
+    setIsSubmitting(true);
+
+    const docRef = doc(db, "incidents", selectedIncident.id);
+    updateDoc(docRef, { status })
+      .then(() => {
+        setIsStatusOpen(false);
+        setIsDetailsOpen(false);
+      })
+      .catch(async () => {
+        const permissionError = new FirestorePermissionError({
+          path: `incidents/${selectedIncident.id}`,
+          operation: "update",
+          requestResourceData: { status },
+        });
+        errorEmitter.emit("permission-error", permissionError);
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
+  };
+
+  const openDetails = (incident: any) => {
+    setSelectedIncident(incident);
+    setIsDetailsOpen(true);
+  };
+
+  const openStatusUpdate = (incident: any) => {
+    setSelectedIncident(incident);
+    setIsStatusOpen(true);
+  };
+
   return (
     <div className="space-y-8">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -121,7 +159,7 @@ export default function IncidentsPage() {
           <p className="text-muted-foreground">Manage the full lifecycle of security events and resolutions.</p>
         </div>
 
-        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
           <DialogTrigger asChild>
             <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
               <Plus className="w-4 h-4 mr-2" /> New Incident
@@ -160,7 +198,7 @@ export default function IncidentsPage() {
                 </div>
               </div>
               <DialogFooter>
-                <Button type="button" variant="ghost" onClick={() => setIsDialogOpen(false)} disabled={isSubmitting}>
+                <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
                   Cancel
                 </Button>
                 <Button type="submit" className="bg-accent text-accent-foreground hover:bg-accent/90" disabled={isSubmitting}>
@@ -236,9 +274,9 @@ export default function IncidentsPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="bg-popover border-white/10">
-                    <DropdownMenuItem>Assign Analyst</DropdownMenuItem>
-                    <DropdownMenuItem>Change Severity</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive">Close Case</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openDetails(incident)}>View Details</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openStatusUpdate(incident)}>Update Status</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive">Archive Case</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -260,12 +298,105 @@ export default function IncidentsPage() {
               </div>
             </CardContent>
             <CardFooter className="bg-secondary/10 pt-4 flex gap-2">
-              <Button size="sm" variant="outline" className="w-full text-xs border-white/10 hover:border-accent/40">Details</Button>
-              <Button size="sm" variant="secondary" className="w-full text-xs">Update Status</Button>
-            </CardFooter>
+              <Button size="sm" variant="outline" className="w-full text-xs border-white/10 hover:border-accent/40" onClick={() => openDetails(incident)}>Details</Button>
+              <Button size="sm" variant="secondary" className="w-full text-xs" onClick={() => openStatusUpdate(incident)}>Update Status</Button>
+            </Footer>
           </Card>
         ))}
       </div>
+
+      {/* Details Dialog */}
+      <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
+        <DialogContent className="sm:max-w-[600px] security-glass border-white/10">
+          {selectedIncident && (
+            <>
+              <DialogHeader>
+                <div className="flex items-center gap-2 mb-2">
+                  <Badge variant="outline" className={cn(
+                    "text-[10px] font-mono",
+                    selectedIncident.severity === 'Critical' ? "border-destructive text-destructive" :
+                    selectedIncident.severity === 'High' ? "border-amber-500 text-amber-500" :
+                    selectedIncident.severity === 'Medium' ? "border-blue-500 text-blue-500" : "border-emerald-500 text-emerald-500"
+                  )}>
+                    {selectedIncident.severity}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground font-mono">{selectedIncident.id}</span>
+                </div>
+                <DialogTitle className="text-2xl">{selectedIncident.title}</DialogTitle>
+                <DialogDescription className="flex items-center gap-4 mt-2">
+                  <span className="flex items-center gap-1"><Clock className="w-3 h-3" /> {selectedIncident.date}</span>
+                  <span className="flex items-center gap-1 capitalize">
+                    {selectedIncident.status === 'Open' && <CircleDot className="w-3 h-3 text-destructive" />}
+                    {selectedIncident.status === 'In Progress' && <Activity className="w-3 h-3 text-amber-500" />}
+                    {selectedIncident.status === 'Resolved' && <CheckCircle2 className="w-3 h-3 text-emerald-500" />}
+                    {selectedIncident.status}
+                  </span>
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-6 py-4">
+                <div className="space-y-2">
+                  <Label className="text-muted-foreground">Description</Label>
+                  <div className="p-4 bg-secondary/30 rounded-lg border border-white/5 text-sm leading-relaxed">
+                    {selectedIncident.description}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">Assigned Analyst</Label>
+                    <div className="flex items-center gap-2 p-3 bg-secondary/30 rounded-lg border border-white/5">
+                      <User className="w-4 h-4 text-accent" />
+                      <span className="text-sm font-medium">{selectedIncident.assignedTo || 'Unassigned'}</span>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label className="text-muted-foreground">Log Reference</Label>
+                    <div className="p-3 bg-secondary/30 rounded-lg border border-white/5 text-xs font-mono">
+                      REF-{selectedIncident.id.split('-').pop()}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={() => setIsDetailsOpen(false)}>Close</Button>
+                <Button className="bg-accent text-accent-foreground hover:bg-accent/90" onClick={() => setIsStatusOpen(true)}>Update Status</Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Status Update Dialog */}
+      <Dialog open={isStatusOpen} onOpenChange={setIsStatusOpen}>
+        <DialogContent className="sm:max-w-[400px] security-glass border-white/10">
+          <DialogHeader>
+            <DialogTitle>Update Incident Status</DialogTitle>
+            <DialogDescription>
+              Change the current state of incident {selectedIncident?.id}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-6 space-y-4">
+            <Label>New Status</Label>
+            <Select 
+              defaultValue={selectedIncident?.status} 
+              onValueChange={handleUpdateStatus}
+              disabled={isSubmitting}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Select status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Open">Open</SelectItem>
+                <SelectItem value="In Progress">In Progress</SelectItem>
+                <SelectItem value="Resolved">Resolved</SelectItem>
+                <SelectItem value="Closed">Closed</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsStatusOpen(false)} disabled={isSubmitting}>Cancel</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
