@@ -22,7 +22,9 @@ import {
   CheckCircle2, 
   CircleDot,
   MoreVertical,
-  Filter
+  Filter,
+  Activity,
+  ShieldCheck
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { 
