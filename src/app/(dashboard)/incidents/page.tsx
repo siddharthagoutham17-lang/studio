@@ -27,7 +27,8 @@ import {
   Activity,
   ShieldCheck,
   Loader2,
-  User
+  User,
+  Database
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { 
@@ -83,6 +84,56 @@ export default function IncidentsPage() {
       return matchesSearch && matchesFilter;
     });
   }, [incidents, search, filter]);
+
+  const handleSeedData = async () => {
+    if (!db) return;
+    setIsSubmitting(true);
+    
+    const sampleIncidents = [
+      {
+        title: "Brute Force Attempt Detected",
+        description: "Multiple failed login attempts from IP 45.12.33.190 targeting admin account.",
+        severity: "High",
+        status: "Open",
+        date: new Date().toISOString().split('T')[0],
+        assignedTo: "admin_root"
+      },
+      {
+        title: "Unauthorized SQL Injection Probe",
+        description: "Detected pattern matching SQLi on the main customer portal.",
+        severity: "Critical",
+        status: "In Progress",
+        date: new Date().toISOString().split('T')[0],
+        assignedTo: "Security Lead"
+      },
+      {
+        title: "Suspicious Large Data Transfer",
+        description: "User jsmith transferred 4.5GB of data to an external S3 bucket.",
+        severity: "Medium",
+        status: "Resolved",
+        date: new Date().toISOString().split('T')[0],
+        assignedTo: "jsmith"
+      },
+      {
+        title: "Routine Password Rotation",
+        description: "Monthly security policy enforcement for internal services.",
+        severity: "Low",
+        status: "Closed",
+        date: new Date().toISOString().split('T')[0],
+        assignedTo: "System"
+      }
+    ];
+
+    try {
+      for (const incident of sampleIncidents) {
+        await addDoc(collection(db, "incidents"), incident);
+      }
+    } catch (e) {
+      console.error("Failed to seed data", e);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   const handleCreateIncident = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -159,56 +210,64 @@ export default function IncidentsPage() {
           <p className="text-muted-foreground">Manage the full lifecycle of security events and resolutions.</p>
         </div>
 
-        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-          <DialogTrigger asChild>
-            <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
-              <Plus className="w-4 h-4 mr-2" /> New Incident
+        <div className="flex gap-2">
+          {!loading && filteredIncidents.length === 0 && (
+            <Button variant="outline" onClick={handleSeedData} disabled={isSubmitting} className="border-accent/20 text-accent hover:bg-accent/10">
+              <Database className="w-4 h-4 mr-2" /> Seed Sample Data
             </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px] security-glass border-white/10">
-            <form onSubmit={handleCreateIncident}>
-              <DialogHeader>
-                <DialogTitle>Report Security Incident</DialogTitle>
-                <DialogDescription>
-                  Enter the details of the security event. This will be logged in the immutable ledger.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="title">Incident Title</Label>
-                  <Input id="title" name="title" placeholder="e.g., Unauthorized Login Attempt" required className="bg-background/50" />
+          )}
+          
+          <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
+                <Plus className="w-4 h-4 mr-2" /> New Incident
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-[500px] security-glass border-white/10">
+              <form onSubmit={handleCreateIncident}>
+                <DialogHeader>
+                  <DialogTitle>Report Security Incident</DialogTitle>
+                  <DialogDescription>
+                    Enter the details of the security event. This will be logged in the immutable ledger.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="grid gap-4 py-4">
+                  <div className="grid gap-2">
+                    <Label htmlFor="title">Incident Title</Label>
+                    <Input id="title" name="title" placeholder="e.g., Unauthorized Login Attempt" required className="bg-background/50" />
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="severity">Severity Level</Label>
+                    <Select name="severity" defaultValue="Medium">
+                      <SelectTrigger className="bg-background/50">
+                        <SelectValue placeholder="Select severity" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="Low">Low</SelectItem>
+                        <SelectItem value="Medium">Medium</SelectItem>
+                        <SelectItem value="High">High</SelectItem>
+                        <SelectItem value="Critical">Critical</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="grid gap-2">
+                    <Label htmlFor="description">Detailed Description</Label>
+                    <Textarea id="description" name="description" placeholder="Provide context and evidence for the threat..." required className="bg-background/50 min-h-[100px]" />
+                  </div>
                 </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="severity">Severity Level</Label>
-                  <Select name="severity" defaultValue="Medium">
-                    <SelectTrigger className="bg-background/50">
-                      <SelectValue placeholder="Select severity" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Low">Low</SelectItem>
-                      <SelectItem value="Medium">Medium</SelectItem>
-                      <SelectItem value="High">High</SelectItem>
-                      <SelectItem value="Critical">Critical</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-2">
-                  <Label htmlFor="description">Detailed Description</Label>
-                  <Textarea id="description" name="description" placeholder="Provide context and evidence for the threat..." required className="bg-background/50 min-h-[100px]" />
-                </div>
-              </div>
-              <DialogFooter>
-                <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
-                  Cancel
-                </Button>
-                <Button type="submit" className="bg-accent text-accent-foreground hover:bg-accent/90" disabled={isSubmitting}>
-                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
-                  Log Incident
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+                <DialogFooter>
+                  <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" className="bg-accent text-accent-foreground hover:bg-accent/90" disabled={isSubmitting}>
+                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
+                    Log Incident
+                  </Button>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <div className="flex gap-4 items-center bg-card p-4 rounded-xl border border-white/5">
@@ -276,7 +335,6 @@ export default function IncidentsPage() {
                   <DropdownMenuContent align="end" className="bg-popover border-white/10">
                     <DropdownMenuItem onClick={() => openDetails(incident)}>View Details</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => openStatusUpdate(incident)}>Update Status</DropdownMenuItem>
-                    <DropdownMenuItem className="text-destructive">Archive Case</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
