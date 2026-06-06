@@ -1,0 +1,60 @@
+
+{
+  "entities": {
+    "Incident": {
+      "title": "Security Incident",
+      "description": "An entry representing a detected security event and its resolution status.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "description": "The title or headline of the incident." },
+        "description": { "type": "string", "description": "Detailed information about the incident." },
+        "severity": { "type": "string", "enum": ["Low", "Medium", "High", "Critical"], "description": "The severity level of the incident." },
+        "status": { "type": "string", "enum": ["Open", "In Progress", "Resolved", "Closed"], "description": "Current status of the incident." },
+        "date": { "type": "string", "format": "date", "description": "The date the incident was recorded." },
+        "assignedTo": { "type": "string", "description": "The user assigned to handle the incident." }
+      },
+      "required": ["title", "description", "severity", "status", "date"]
+    },
+    "SecurityLog": {
+      "title": "Security Log",
+      "description": "A log entry capturing a system or user event.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "eventType": { "type": "string" },
+        "ipAddress": { "type": "string" },
+        "status": { "type": "string", "enum": ["Success", "Failed", "Unauthorized"] },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "eventType", "ipAddress", "status", "timestamp"]
+    },
+    "AuditTrail": {
+      "title": "Audit Entry",
+      "description": "An immutable record of an administrative action.",
+      "type": "object",
+      "properties": {
+        "username": { "type": "string" },
+        "action": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["username", "action", "timestamp"]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/incidents/{incidentId}": {
+      "schema": "Incident",
+      "description": "Collection of all security incidents."
+    },
+    "/logs/{logId}": {
+      "schema": "SecurityLog",
+      "description": "Collection of system security logs."
+    },
+    "/audit/{auditId}": {
+      "schema": "AuditTrail",
+      "description": "Collection of administrative audit records."
+    }
+  }
+}

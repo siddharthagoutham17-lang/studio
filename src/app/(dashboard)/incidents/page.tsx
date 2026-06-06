@@ -1,9 +1,11 @@
 
 "use client";
 
-import { useState } from "react";
-import { mockIncidents } from "@/lib/store";
-import { Incident } from "@/lib/types";
+import { useState, useMemo } from "react";
+import { useCollection, useFirestore } from "@/firebase";
+import { collection, addDoc, query, orderBy } from "firebase/firestore";
+import { errorEmitter } from "@/firebase/error-emitter";
+import { FirestorePermissionError } from "@/firebase/errors";
 import { 
   Card, 
   CardHeader, 
@@ -22,9 +24,9 @@ import {
   CheckCircle2, 
   CircleDot,
   MoreVertical,
-  Filter,
   Activity,
-  ShieldCheck
+  ShieldCheck,
+  Loader2
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { 
@@ -33,17 +35,81 @@ import {
   DropdownMenuItem, 
   DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
 export default function IncidentsPage() {
+  const db = useFirestore();
   const [filter, setFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const filteredIncidents = mockIncidents.filter(inc => {
-    const matchesSearch = inc.title.toLowerCase().includes(search.toLowerCase()) || inc.id.includes(search);
-    const matchesFilter = filter === "all" || inc.status.toLowerCase() === filter.toLowerCase();
-    return matchesSearch && matchesFilter;
-  });
+  // Firestore Data
+  const incidentsQuery = useMemo(() => {
+    if (!db) return null;
+    return query(collection(db, "incidents"), orderBy("date", "desc"));
+  }, [db]);
+
+  const { data: incidents, loading } = useCollection(incidentsQuery);
+
+  const filteredIncidents = useMemo(() => {
+    if (!incidents) return [];
+    return incidents.filter(inc => {
+      const title = inc.title || "";
+      const matchesSearch = title.toLowerCase().includes(search.toLowerCase()) || inc.id.includes(search);
+      const matchesFilter = filter === "all" || inc.status?.toLowerCase() === filter.toLowerCase();
+      return matchesSearch && matchesFilter;
+    });
+  }, [incidents, search, filter]);
+
+  const handleCreateIncident = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (!db) return;
+
+    setIsSubmitting(true);
+    const formData = new FormData(e.currentTarget);
+    const newIncident = {
+      title: formData.get("title") as string,
+      description: formData.get("description") as string,
+      severity: formData.get("severity") as string,
+      status: "Open",
+      date: new Date().toISOString().split('T')[0],
+    };
+
+    addDoc(collection(db, "incidents"), newIncident)
+      .then(() => {
+        setIsDialogOpen(false);
+      })
+      .catch(async (error) => {
+        const permissionError = new FirestorePermissionError({
+          path: "incidents",
+          operation: "create",
+          requestResourceData: newIncident,
+        });
+        errorEmitter.emit("permission-error", permissionError);
+      })
+      .finally(() => {
+        setIsSubmitting(false);
+      });
+  };
 
   return (
     <div className="space-y-8">
@@ -54,9 +120,57 @@ export default function IncidentsPage() {
           </h2>
           <p className="text-muted-foreground">Manage the full lifecycle of security events and resolutions.</p>
         </div>
-        <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
-          <Plus className="w-4 h-4 mr-2" /> New Incident
-        </Button>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
+              <Plus className="w-4 h-4 mr-2" /> New Incident
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-[500px] security-glass border-white/10">
+            <form onSubmit={handleCreateIncident}>
+              <DialogHeader>
+                <DialogTitle>Report Security Incident</DialogTitle>
+                <DialogDescription>
+                  Enter the details of the security event. This will be logged in the immutable ledger.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="title">Incident Title</Label>
+                  <Input id="title" name="title" placeholder="e.g., Unauthorized Login Attempt" required className="bg-background/50" />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="severity">Severity Level</Label>
+                  <Select name="severity" defaultValue="Medium">
+                    <SelectTrigger className="bg-background/50">
+                      <SelectValue placeholder="Select severity" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Low">Low</SelectItem>
+                      <SelectItem value="Medium">Medium</SelectItem>
+                      <SelectItem value="High">High</SelectItem>
+                      <SelectItem value="Critical">Critical</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="description">Detailed Description</Label>
+                  <Textarea id="description" name="description" placeholder="Provide context and evidence for the threat..." required className="bg-background/50 min-h-[100px]" />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="ghost" onClick={() => setIsDialogOpen(false)} disabled={isSubmitting}>
+                  Cancel
+                </Button>
+                <Button type="submit" className="bg-accent text-accent-foreground hover:bg-accent/90" disabled={isSubmitting}>
+                  {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
+                  Log Incident
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       <div className="flex gap-4 items-center bg-card p-4 rounded-xl border border-white/5">
@@ -84,6 +198,20 @@ export default function IncidentsPage() {
           ))}
         </div>
       </div>
+
+      {loading && (
+        <div className="flex flex-col items-center justify-center h-[300px]">
+          <Loader2 className="w-8 h-8 animate-spin text-accent mb-2" />
+          <p className="text-muted-foreground animate-pulse">Retrieving incident data...</p>
+        </div>
+      )}
+
+      {!loading && filteredIncidents.length === 0 && (
+        <div className="flex flex-col items-center justify-center h-[300px] border border-dashed rounded-xl border-white/10 text-muted-foreground">
+          <ShieldCheck className="w-12 h-12 mb-4 opacity-10" />
+          <p>No incidents matching your criteria.</p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {filteredIncidents.map((incident) => (
