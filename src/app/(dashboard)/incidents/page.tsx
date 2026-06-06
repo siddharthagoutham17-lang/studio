@@ -1,0 +1,141 @@
+
+"use client";
+
+import { useState } from "react";
+import { mockIncidents } from "@/lib/store";
+import { Incident } from "@/lib/types";
+import { 
+  Card, 
+  CardHeader, 
+  CardTitle, 
+  CardContent, 
+  CardDescription,
+  CardFooter
+} from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { 
+  Plus, 
+  Search, 
+  ShieldAlert, 
+  Clock, 
+  CheckCircle2, 
+  CircleDot,
+  MoreVertical,
+  Filter
+} from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { 
+  DropdownMenu, 
+  DropdownMenuContent, 
+  DropdownMenuItem, 
+  DropdownMenuTrigger 
+} from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
+
+export default function IncidentsPage() {
+  const [filter, setFilter] = useState<string>("all");
+  const [search, setSearch] = useState("");
+
+  const filteredIncidents = mockIncidents.filter(inc => {
+    const matchesSearch = inc.title.toLowerCase().includes(search.toLowerCase()) || inc.id.includes(search);
+    const matchesFilter = filter === "all" || inc.status.toLowerCase() === filter.toLowerCase();
+    return matchesSearch && matchesFilter;
+  });
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-3xl font-bold font-headline flex items-center gap-3">
+            <ShieldAlert className="text-accent" /> Incident Response CRM
+          </h2>
+          <p className="text-muted-foreground">Manage the full lifecycle of security events and resolutions.</p>
+        </div>
+        <Button className="bg-accent text-accent-foreground hover:bg-accent/90">
+          <Plus className="w-4 h-4 mr-2" /> New Incident
+        </Button>
+      </div>
+
+      <div className="flex gap-4 items-center bg-card p-4 rounded-xl border border-white/5">
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input 
+            placeholder="Search incident ID or title..." 
+            className="pl-10 bg-background/50 border-white/10"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </div>
+        <div className="flex bg-secondary/50 p-1 rounded-lg border border-white/5">
+          {['All', 'Open', 'In Progress', 'Resolved'].map((f) => (
+            <button
+              key={f}
+              onClick={() => setFilter(f.toLowerCase())}
+              className={cn(
+                "px-3 py-1.5 text-xs font-medium rounded-md transition-all",
+                filter === f.toLowerCase() ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              {f}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {filteredIncidents.map((incident) => (
+          <Card key={incident.id} className="security-glass border-white/5 group hover:border-accent/30 transition-all duration-300">
+            <CardHeader className="pb-2">
+              <div className="flex justify-between items-start">
+                <div className="flex items-center gap-2 mb-2">
+                  <Badge variant="outline" className={cn(
+                    "text-[10px] font-mono",
+                    incident.severity === 'Critical' ? "border-destructive text-destructive" :
+                    incident.severity === 'High' ? "border-amber-500 text-amber-500" :
+                    incident.severity === 'Medium' ? "border-blue-500 text-blue-500" : "border-emerald-500 text-emerald-500"
+                  )}>
+                    {incident.severity}
+                  </Badge>
+                  <span className="text-[10px] text-muted-foreground font-mono">{incident.id}</span>
+                </div>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                      <MoreVertical className="w-4 h-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="bg-popover border-white/10">
+                    <DropdownMenuItem>Assign Analyst</DropdownMenuItem>
+                    <DropdownMenuItem>Change Severity</DropdownMenuItem>
+                    <DropdownMenuItem className="text-destructive">Close Case</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+              <CardTitle className="text-lg group-hover:text-accent transition-colors">{incident.title}</CardTitle>
+              <CardDescription className="line-clamp-2 mt-1">{incident.description}</CardDescription>
+            </CardHeader>
+            <CardContent className="pb-4">
+              <div className="flex items-center gap-4 text-xs text-muted-foreground border-t border-white/5 pt-4">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="w-3 h-3" /> {incident.date}
+                </div>
+                <div className="flex items-center gap-1.5 capitalize">
+                  {incident.status === 'Open' && <CircleDot className="w-3 h-3 text-destructive" />}
+                  {incident.status === 'In Progress' && <Activity className="w-3 h-3 text-amber-500" />}
+                  {incident.status === 'Resolved' && <CheckCircle2 className="w-3 h-3 text-emerald-500" />}
+                  {incident.status === 'Closed' && <ShieldCheck className="w-3 h-3 text-muted-foreground" />}
+                  {incident.status}
+                </div>
+              </div>
+            </CardContent>
+            <CardFooter className="bg-secondary/10 pt-4 flex gap-2">
+              <Button size="sm" variant="outline" className="w-full text-xs border-white/10 hover:border-accent/40">Details</Button>
+              <Button size="sm" variant="secondary" className="w-full text-xs">Update Status</Button>
+            </CardFooter>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
