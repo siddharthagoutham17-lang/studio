@@ -252,7 +252,7 @@ export default function IncidentsPage() {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {filteredIncidents.map((incident) => (
+        {filteredIncidents.map((incident: any) => (
           <Card key={incident.id} className="security-glass border-white/5 group hover:border-accent/30 transition-all duration-300">
             <CardHeader className="pb-2">
               <div className="flex justify-between items-start">
@@ -300,7 +300,7 @@ export default function IncidentsPage() {
             <CardFooter className="bg-secondary/10 pt-4 flex gap-2">
               <Button size="sm" variant="outline" className="w-full text-xs border-white/10 hover:border-accent/40" onClick={() => openDetails(incident)}>Details</Button>
               <Button size="sm" variant="secondary" className="w-full text-xs" onClick={() => openStatusUpdate(incident)}>Update Status</Button>
-            </Footer>
+            </CardFooter>
           </Card>
         ))}
       </div>
