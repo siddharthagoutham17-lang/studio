@@ -32,6 +32,7 @@ import { mockLogs, mockIncidents } from "@/lib/store";
 import { Badge } from "@/components/ui/badge";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { useState, useEffect } from "react";
 
 const severityData = [
   { name: 'Critical', value: mockIncidents.filter(i => i.severity === 'Critical').length, color: '#ef4444' },
@@ -51,6 +52,12 @@ const activityData = [
 ];
 
 export default function DashboardPage() {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return (
     <div className="space-y-8">
       <div className="flex justify-between items-end">
@@ -204,7 +211,9 @@ export default function DashboardPage() {
               {mockLogs.slice(0, 5).map((log) => (
                 <div key={log.id} className="flex items-center gap-4 text-sm">
                   <div className="w-2 h-2 rounded-full bg-accent" />
-                  <span className="font-mono text-xs text-muted-foreground">{new Date(log.timestamp).toLocaleTimeString()}</span>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {mounted ? new Date(log.timestamp).toLocaleTimeString() : '--:--:--'}
+                  </span>
                   <span className="flex-1 font-medium">{log.eventType}</span>
                   <Badge variant="secondary" className="font-mono text-[10px]">{log.ipAddress}</Badge>
                 </div>

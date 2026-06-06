@@ -1,6 +1,7 @@
 
 "use client";
 
+import { useState, useEffect } from "react";
 import { mockAuditTrail } from "@/lib/store";
 import { History, ShieldCheck, UserCheck, Activity, Search } from "lucide-react";
 import { 
@@ -13,8 +14,15 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 export default function AuditPage() {
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return (
     <div className="space-y-8">
       <div>
@@ -76,7 +84,7 @@ export default function AuditPage() {
                     {audit.action}
                   </TableCell>
                   <TableCell className="text-right text-xs text-muted-foreground font-mono">
-                    {new Date(audit.timestamp).toLocaleString()}
+                    {mounted ? new Date(audit.timestamp).toLocaleString() : '---'}
                   </TableCell>
                 </TableRow>
               ))}

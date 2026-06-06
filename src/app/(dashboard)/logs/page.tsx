@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { mockLogs } from "@/lib/store";
 import { 
   Table, 
@@ -27,6 +27,11 @@ import { cn } from "@/lib/utils";
 
 export default function LogsPage() {
   const [search, setSearch] = useState("");
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
   
   const filteredLogs = mockLogs.filter(log => 
     log.username.toLowerCase().includes(search.toLowerCase()) ||
@@ -113,7 +118,7 @@ export default function LogsPage() {
                   </div>
                 </TableCell>
                 <TableCell className="text-right text-xs text-muted-foreground font-mono">
-                  {new Date(log.timestamp).toLocaleString()}
+                  {mounted ? new Date(log.timestamp).toLocaleString() : '---'}
                 </TableCell>
               </TableRow>
             ))}
