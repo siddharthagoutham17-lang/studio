@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useCollection, useFirestore } from "@/firebase";
 import { collection, addDoc, query, orderBy, updateDoc, doc } from "firebase/firestore";
 import { errorEmitter } from "@/firebase/error-emitter";
@@ -86,9 +86,8 @@ export default function IncidentsPage() {
     });
   }, [incidents, search, filter]);
 
-  const handleSeedData = async () => {
+  const handleSeedData = () => {
     if (!db) return;
-    setIsSubmitting(true);
     
     const sampleIncidents = [
       {
@@ -125,22 +124,17 @@ export default function IncidentsPage() {
       }
     ];
 
-    try {
-      for (const incident of sampleIncidents) {
-        addDoc(collection(db, "incidents"), incident);
-      }
-    } catch (e) {
-      console.error("Failed to seed data", e);
-    } finally {
-      setIsSubmitting(false);
+    for (const incident of sampleIncidents) {
+      addDoc(collection(db, "incidents"), incident).catch((e) => {
+        console.error("Failed to seed item", e);
+      });
     }
   };
 
-  const handleCreateIncident = async (e: React.FormEvent<HTMLFormElement>) => {
+  const handleCreateIncident = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!db) return;
 
-    setIsSubmitting(true);
     const formData = new FormData(e.currentTarget);
     const newIncident = {
       title: formData.get("title") as string,
@@ -151,10 +145,8 @@ export default function IncidentsPage() {
       assignedTo: "Unassigned"
     };
 
+    // Fire and forget (optimistic update)
     addDoc(collection(db, "incidents"), newIncident)
-      .then(() => {
-        setIsCreateOpen(false);
-      })
       .catch(async () => {
         const permissionError = new FirestorePermissionError({
           path: "incidents",
@@ -162,24 +154,19 @@ export default function IncidentsPage() {
           requestResourceData: newIncident,
         });
         errorEmitter.emit("permission-error", permissionError);
-      })
-      .finally(() => {
-        setIsSubmitting(false);
       });
+
+    // Immediate UI feedback
+    setIsCreateOpen(false);
   };
 
-  const handleUpdateStatusSubmit = async () => {
+  const handleUpdateStatusSubmit = () => {
     if (!db || !selectedIncident || !pendingStatus) return;
-    setIsSubmitting(true);
 
     const docRef = doc(db, "incidents", selectedIncident.id);
+    
+    // Fire and forget (optimistic update)
     updateDoc(docRef, { status: pendingStatus })
-      .then(() => {
-        setIsStatusOpen(false);
-        setIsDetailsOpen(false);
-        setSelectedIncident(null);
-        setPendingStatus("");
-      })
       .catch(async () => {
         const permissionError = new FirestorePermissionError({
           path: `incidents/${selectedIncident.id}`,
@@ -187,10 +174,13 @@ export default function IncidentsPage() {
           requestResourceData: { status: pendingStatus },
         });
         errorEmitter.emit("permission-error", permissionError);
-      })
-      .finally(() => {
-        setIsSubmitting(false);
       });
+
+    // Immediate UI feedback
+    setIsStatusOpen(false);
+    setIsDetailsOpen(false);
+    setSelectedIncident(null);
+    setPendingStatus("");
   };
 
   const openDetails = (incident: any) => {
@@ -216,7 +206,7 @@ export default function IncidentsPage() {
 
         <div className="flex gap-2">
           {!loading && filteredIncidents.length === 0 && (
-            <Button variant="outline" onClick={handleSeedData} disabled={isSubmitting} className="border-accent/20 text-accent hover:bg-accent/10">
+            <Button variant="outline" onClick={handleSeedData} className="border-accent/20 text-accent hover:bg-accent/10">
               <Database className="w-4 h-4 mr-2" /> Seed Sample Data
             </Button>
           )}
@@ -260,11 +250,11 @@ export default function IncidentsPage() {
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)} disabled={isSubmitting}>
+                  <Button type="button" variant="ghost" onClick={() => setIsCreateOpen(false)}>
                     Cancel
                   </Button>
-                  <Button type="submit" className="bg-accent text-accent-foreground hover:bg-accent/90" disabled={isSubmitting}>
-                    {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Plus className="w-4 h-4 mr-2" />}
+                  <Button type="submit" className="bg-accent text-accent-foreground hover:bg-accent/90">
+                    <Plus className="w-4 h-4 mr-2" />
                     Log Incident
                   </Button>
                 </DialogFooter>
@@ -441,7 +431,6 @@ export default function IncidentsPage() {
             <Select 
               value={pendingStatus} 
               onValueChange={setPendingStatus}
-              disabled={isSubmitting}
             >
               <SelectTrigger>
                 <SelectValue placeholder="Select status" />
@@ -455,13 +444,12 @@ export default function IncidentsPage() {
             </Select>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="ghost" onClick={() => setIsStatusOpen(false)} disabled={isSubmitting}>Cancel</Button>
+            <Button variant="ghost" onClick={() => setIsStatusOpen(false)}>Cancel</Button>
             <Button 
               className="bg-accent text-accent-foreground hover:bg-accent/90" 
               onClick={handleUpdateStatusSubmit}
-              disabled={isSubmitting || !pendingStatus}
+              disabled={!pendingStatus}
             >
-              {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
               Update Status
             </Button>
           </DialogFooter>
